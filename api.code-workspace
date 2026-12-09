@@ -1,0 +1,10 @@
+{
+	"folders": [
+		{
+			"path": "../database/registrar-vercel/api"
+		},
+		{
+			"path": "../database/registrar-vercel/public"
+		}
+	]
+}

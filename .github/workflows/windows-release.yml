@@ -1,0 +1,68 @@
+name: Build and publish Windows app
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate Python source
+        run: python -m compileall -q smart_accounting.py
+
+      - name: Install build dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Build portable application
+        run: python -m PyInstaller --noconfirm --clean SmartAccounting.spec
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $iscc = Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe"
+          }
+          if (-not (Test-Path $iscc)) {
+            throw "Inno Setup 6 compiler was not found."
+          }
+          & $iscc installer.iss
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+          if (-not (Test-Path "installer\SmartAccountingSetup.exe")) {
+            throw "The installer output was not created."
+          }
+
+      - name: Save build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartAccounting-Windows
+          path: |
+            dist/SmartAccounting.exe
+            installer/SmartAccountingSetup.exe
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$env:GITHUB_REF_NAME" .\dist\SmartAccounting.exe .\installer\SmartAccountingSetup.exe --title "Smart Accounting $env:GITHUB_REF_NAME" --generate-notes
